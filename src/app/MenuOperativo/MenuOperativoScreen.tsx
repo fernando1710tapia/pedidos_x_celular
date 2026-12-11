@@ -9,7 +9,6 @@ import { RootStackParamList } from '../../types/navigation';
 import { useUser } from '../../hooks';
 import BrandLogo from '../../components/BrandLogo';
 import AppHeader from '../../components/AppHeader';
-import { PRE_PEDIDO_MODULE_NAME } from '../../config/constants';
 import { getActiveFeatures } from '../../config/features';
 import obtenerComercializadoraCliente from '../../services/Comercializadora/comercializadoraServices';
 import { ApiResponse, ComercializadoraInterface } from '../../types';
@@ -112,7 +111,7 @@ export default function MenuOperativoScreen() {
                     )}
                     {allowedMenus.includes('PrePedido') && (
                         <MenuButton
-                            title={PRE_PEDIDO_MODULE_NAME}
+                            title="Solicitud producto"
                             iconName="clipboard-outline"
                             onPress={() => navigation.navigate('PrePedido')}
                         />

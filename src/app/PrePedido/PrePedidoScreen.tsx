@@ -97,6 +97,13 @@ export default function PrePedidoScreen() {
     const terminalCerrada = features.validarTerminalCerrada && terminal?.recibirsolicitud === false;
     const bloqueoTerminalHoy = terminalCerrada && selectedDate === 'hoy';
 
+    const nivelOperacion = (user?.niveloperacion || '').trim().toLowerCase();
+    const esAdcoOAgco = nivelOperacion === 'adco' || nivelOperacion === 'agco';
+    const esComerPys = String(user?.codigocomercializadora || '').trim() === '0002';
+    const mostrarOjitoPrePedidos = esComerPys
+        ? esAdcoOAgco
+        : (features.mostrarOjitoListadoPrePedidos || esAdcoOAgco);
+
     const mostrarErrorTerminalCerradaHoy = () => {
         setErrorMessage(MSG_TERMINAL_CERRADA_HOY);
         setShowErrorModal(true);
@@ -418,7 +425,7 @@ export default function PrePedidoScreen() {
         }
         setMissingComercializadora(false);
 
-        const isEightDigitUser = user?.codigo ? /^\d{8}$/.test(user.codigo) : false;
+        const isEightDigitUser = !esAdcoOAgco && (user?.codigo ? /^\d{8}$/.test(user.codigo) : false);
         setIsAdmin(!isEightDigitUser);
 
         const loadInitialData = async () => {
@@ -794,7 +801,7 @@ export default function PrePedidoScreen() {
                     title={PRE_PEDIDO_MODULE_NAME.toUpperCase()}
                     onBackPress={() => navigation.goBack()}
                     rightElement={
-                        features.mostrarOjitoListadoPrePedidos && !(user?.codigocomercializadora === '0002' && user?.codigo?.length === 8) ? (
+                        mostrarOjitoPrePedidos ? (
                             <TouchableOpacity
                                 onPress={() => {
                                     navigation.navigate('ListaPrePedido', {});

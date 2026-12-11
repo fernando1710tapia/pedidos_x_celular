@@ -289,9 +289,11 @@ export const ListaPrePedidoScreen = () => {
     const route = useRoute<RouteProps>();
     const { codigocliente: paramCodigoCliente, nombreCliente: paramNombreCliente } = route.params || {};
 
-    // Determina si es usuario regular (8 dígitos) o admin
-    const isAdmin = user?.codigo ? !/^\d{8}$/.test(user.codigo) : false;
-    const isNumericUser = user?.codigo ? /^\d+$/.test(user.codigo) : false;
+    // Determina si es usuario regular (8 dígitos) o admin/agente comercializadora (adco / agco)
+    const nivelOperacion = (user?.niveloperacion || '').trim().toLowerCase();
+    const esAdcoOAgco = nivelOperacion === 'adco' || nivelOperacion === 'agco';
+    const isAdmin = esAdcoOAgco || (user?.codigo ? !/^\d{8}$/.test(user.codigo) : false);
+    const isNumericUser = !esAdcoOAgco && (user?.codigo ? /^\d+$/.test(user.codigo) : false);
 
     const ayer = new Date();
     // ayer.setDate(ayer.getDate() - 1); // Remove yesterday logic

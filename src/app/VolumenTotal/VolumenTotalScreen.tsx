@@ -347,7 +347,8 @@ export default function VolumenTotalScreen() {
                     terminals[termName] = { nombre: termName, productos: {} };
                 }
                 const vol = getSafeVol(item);
-                terminals[termName].productos[getSafeProdName(item)] = vol;
+                const prodName = getSafeProdName(item);
+                terminals[termName].productos[prodName] = (terminals[termName].productos[prodName] || 0) + vol;
             });
             return Object.entries(terminals).map(([name, data]) => ({
                 label: data.nombre.split('-').pop()?.trim().substring(0, 5).toUpperCase() || data.nombre.substring(0, 5).toUpperCase(),
@@ -672,11 +673,40 @@ export default function VolumenTotalScreen() {
                             const currentTotal = barValues.reduce((a, b) => a + (typeof b === 'number' ? b : 0), 0);
                             const safeTotal = Math.max(currentTotal, 0.001);
 
-                            // Altura proporcional respecto al valor máximo de todas las terminales
-                            const heightPercent = Math.max((safeTotal / maxTotal) * 95, 4);
-
                             const isSelected = selectedTerminal === bar.fullName;
                             const isDimmed = selectedTerminal !== null && !isSelected;
+
+                            const activeProducts = uniqueProducts.filter(prod => (bar.values[prod] || 0) > 0);
+
+                            // Altura fija en px de la pista (196px) para evitar recortes o ambigüedad de % / flex entre Web, Android e iOS
+                            const TRACK_HEIGHT = 196;
+                            const MAX_FILL_HEIGHT = TRACK_HEIGHT - 8;
+                            const minBarHeightPx = Math.min(MAX_FILL_HEIGHT, Math.max(16, activeProducts.length * 10));
+                            const barHeightPx = Math.max((safeTotal / maxTotal) * MAX_FILL_HEIGHT, minBarHeightPx);
+
+                            // Proporción por segmento:
+                            // - Si todos los productos pesan >= 8%, proporción lineal real 1:1.
+                            // - Si hay algún producto pequeño (< 8%), escala proporcional comprimida (piso 2% + val^0.45)
+                            //   para que todos se vean claros y mantengan relación estricta con su valor (p. ej. 988 > 494).
+                            const segmentShares: Record<string, number> = {};
+                            if (activeProducts.length === 1) {
+                                segmentShares[activeProducts[0]] = 1;
+                            } else if (activeProducts.length > 1) {
+                                const minRealRatio = Math.min(...activeProducts.map(p => (bar.values[p] || 0) / safeTotal));
+                                if (minRealRatio >= 0.08) {
+                                    activeProducts.forEach(p => {
+                                        segmentShares[p] = (bar.values[p] || 0) / safeTotal;
+                                    });
+                                } else {
+                                    const baseFloor = Math.min(0.025, 0.3 / activeProducts.length);
+                                    const remainingShare = 1 - baseFloor * activeProducts.length;
+                                    const weights = activeProducts.map(p => Math.pow(bar.values[p] || 0, 0.45));
+                                    const weightSum = weights.reduce((a, b) => a + b, 0) || 1;
+                                    activeProducts.forEach((p, idx) => {
+                                        segmentShares[p] = baseFloor + remainingShare * (weights[idx] / weightSum);
+                                    });
+                                }
+                            }
 
                             return (
                                 <TouchableOpacity
@@ -686,20 +716,22 @@ export default function VolumenTotalScreen() {
                                     style={[styles.barColumn, isDimmed && { opacity: 0.4 }]}
                                 >
                                     <View style={[styles.barTrack, isSelected && { borderColor: COLORS.primary, borderWidth: 2 }]}>
-                                        <View style={[styles.stackedBar, { height: `${heightPercent}%` }]}>
-                                            {uniqueProducts.map((prod, idx) => {
-                                                const val = bar.values[prod] || 0;
-                                                if (val <= 0) return null;
-
+                                        <View style={[styles.stackedBar, { height: barHeightPx }]}>
+                                            {activeProducts.map((prod, idx) => {
                                                 const color = productColors[prod];
                                                 const cleanName = cleanProductName(prod);
-                                                // Flex proporcional asegurando al menos un espacio mínimo visible
-                                                const flexValue = Math.max(val / safeTotal, 0.01);
+                                                const share = segmentShares[prod] ?? (1 / activeProducts.length);
+                                                const segmentHeightPx = share * barHeightPx;
+                                                const isLastSegment = idx === activeProducts.length - 1;
 
                                                 return (
                                                     <View
                                                         key={`segment-${idx}-${prod}`}
-                                                        style={[styles.segmentContainer, { flex: flexValue }]}
+                                                        style={[
+                                                            styles.segmentContainer,
+                                                            { height: segmentHeightPx },
+                                                            isLastSegment && { borderBottomWidth: 0 }
+                                                        ]}
                                                     >
                                                         <View
                                                             style={[
@@ -714,7 +746,7 @@ export default function VolumenTotalScreen() {
                                                                 }
                                                             ]}
                                                         >
-                                                            {flexValue > 0.12 && (
+                                                            {segmentHeightPx >= 24 && (
                                                                 <Text
                                                                     numberOfLines={2}
                                                                     adjustsFontSizeToFit
@@ -1815,14 +1847,13 @@ const styles = StyleSheet.create({
     },
     barTrack: {
         width: 60,
-        height: '100%',
+        height: 196,
         backgroundColor: '#F3F4F6',
         borderRadius: 6,
         justifyContent: 'flex-end',
         overflow: 'hidden',
     },
     stackedBar: {
-        height: '100%',
         width: '100%',
     },
     barSegment: {
@@ -1840,6 +1871,7 @@ const styles = StyleSheet.create({
     },
     barLabel: {
         marginTop: 8,
+        height: 30,
         fontSize: 10,
         color: '#9CA3AF',
         fontWeight: 'bold',

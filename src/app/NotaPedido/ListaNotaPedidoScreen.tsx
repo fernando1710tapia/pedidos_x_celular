@@ -2,7 +2,9 @@ import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
 import React, { useEffect, useState } from 'react';
 import {
+    ActivityIndicator,
     Alert,
+    Platform,
     StyleSheet,
     TouchableOpacity,
     View,
@@ -14,7 +16,7 @@ import { Ionicons as Icon } from '@expo/vector-icons';
 import { format, parseISO, isToday, isYesterday, addDays, isSameDay } from 'date-fns';
 import ScreenWrapper from '../../components/ScreenWrapper';
 import { useUser } from '../../hooks';
-import { getListasNotasPedido, terminalService, obtenerTerminalCliente } from '../../services';
+import { getListasNotasPedido, imprimirNotaPedido, terminalService, obtenerTerminalCliente } from '../../services';
 import {
     ApiResponse,
     ListaNotaPedidoInterace,
@@ -235,9 +237,43 @@ export const ListaNotaPedidoScreen = () => {
         nombreProducto?: string; volumenAutorizado?: string | number; medida?: string;
     })[]>([]);
     const [loading, setLoading] = useState(false);
+    const [printingKey, setPrintingKey] = useState<string | null>(null);
     const [currentPage, setCurrentPage] = useState(1);
     const [resolvedClientName, setResolvedClientName] = useState<string>('');
     const itemsPerPage = 10;
+
+    const handlePrintPedido = async (np: ListaNotaPedidoInterace, cardKey: string) => {
+        if (printingKey) return;
+
+        const codigoComer = String(
+            np.codigoComercializadora || (np as any).codigocomercializadora || user?.codigocomercializadora || ''
+        ).trim();
+        const numeroPedido = String(np.numeroNotaPedido || (np as any).numero || '').trim();
+
+        if (!codigoComer || !numeroPedido) {
+            const msg = 'No se encontró el código de comercializadora o el número de pedido.';
+            if (Platform.OS === 'web') {
+                window.alert(msg);
+            } else {
+                Alert.alert('Atención', msg);
+            }
+            return;
+        }
+
+        try {
+            setPrintingKey(cardKey);
+            await imprimirNotaPedido(codigoComer, numeroPedido);
+        } catch (error: any) {
+            const msg = 'No se pudo generar el PDF del pedido. Intente nuevamente.';
+            if (Platform.OS === 'web') {
+                window.alert(msg);
+            } else {
+                Alert.alert('Error', msg);
+            }
+        } finally {
+            setPrintingKey(null);
+        }
+    };
 
     const fetchClientNameOnce = async (codigo: string) => {
         if (!codigo || resolvedClientName) return;
@@ -440,8 +476,22 @@ export const ListaNotaPedidoScreen = () => {
 
                                 {/* Número de pedido */}
                                 <View style={styles.cardOrderRow}>
-                                    <Text style={styles.cardOrderLabel}>Pedido Nro:</Text>
-                                    <Text style={styles.cardOrderNumber}>{np.numeroNotaPedido || ''}</Text>
+                                    <View style={styles.cardOrderLeft}>
+                                        <Text style={styles.cardOrderLabel}>Pedido Nro:</Text>
+                                        <Text style={styles.cardOrderNumber}>{np.numeroNotaPedido || ''}</Text>
+                                    </View>
+                                    <TouchableOpacity
+                                        style={styles.printButton}
+                                        activeOpacity={0.7}
+                                        disabled={printingKey !== null}
+                                        onPress={() => handlePrintPedido(np, `${np.numeroNotaPedido}-${index}`)}
+                                    >
+                                        {printingKey === `${np.numeroNotaPedido}-${index}` ? (
+                                            <ActivityIndicator size="small" color="#1565C0" />
+                                        ) : (
+                                            <Icon name="print-outline" size={20} color="#1565C0" />
+                                        )}
+                                    </TouchableOpacity>
                                 </View>
 
                                 {/* Sección cliente y estación (solo si tiene datos) */}
@@ -497,7 +547,7 @@ export const ListaNotaPedidoScreen = () => {
                                         <Text style={styles.cardLabel}>FACTURADA</Text>
                                         {renderStatusPill(np.numeroFactura, !!(np.numeroFactura && np.numeroFactura.trim()))}
                                     </View>
-                                   {/* <View>
+                                    {/* <View>
                                         <Text style={[styles.cardLabel, styles.cardLabelRight]}>DESPACHADA</Text>
                                         {renderStatusPill(np.numeroGuia, !!(np.numeroGuia && np.numeroGuia.trim()))}
                                     </View>*/}
@@ -643,8 +693,21 @@ const styles = StyleSheet.create({
     cardOrderRow: {
         flexDirection: 'row' as const,
         alignItems: 'center' as const,
-        gap: 6,
+        justifyContent: 'space-between' as const,
         marginBottom: 12,
+    },
+    cardOrderLeft: {
+        flexDirection: 'row' as const,
+        alignItems: 'center' as const,
+        gap: 6,
+    },
+    printButton: {
+        width: 36,
+        height: 36,
+        borderRadius: 10,
+        backgroundColor: '#EFF6FF',
+        alignItems: 'center' as const,
+        justifyContent: 'center' as const,
     },
     cardOrderLabel: {
         fontSize: 12,
