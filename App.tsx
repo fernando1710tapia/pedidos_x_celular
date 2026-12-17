@@ -26,6 +26,7 @@ import ValidaSellosScreen from './src/app/validaSellos/ValidaSellosScreen';
 import VolumenTotalScreen from './src/app/VolumenTotal/VolumenTotalScreen';
 import BorrarUsuarioScreen from './src/app/Login/BorrarUsuarioScreen';
 import { usePushListeners } from './src/hooks/usePushListeners';
+import { PushNotificationModal } from './src/components/PushNotificationModal';
 
 
 
@@ -34,10 +35,15 @@ import { usePushListeners } from './src/hooks/usePushListeners';
 const Stack = createStackNavigator<RootStackParamList>(); // ✅ Tipado del Stack
 const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
-// Componente sin UI: activa los listeners de push dentro de UserProvider
+// Activa los listeners de push dentro de UserProvider y muestra el modal in-app con enlaces cliqueables
 const PushListeners = () => {
-  usePushListeners(navigationRef);
-  return null;
+  const { modalNotification, dismissModalNotification } = usePushListeners(navigationRef);
+  return (
+    <PushNotificationModal
+      notification={modalNotification}
+      onClose={dismissModalNotification}
+    />
+  );
 };
 
 export default function App() {

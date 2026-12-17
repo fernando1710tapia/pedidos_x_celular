@@ -4,13 +4,63 @@ import { format } from 'date-fns';
 import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import { API_CONFIG } from '../../constants/Config';
 import { getActiveFeatures } from '../../config/features';
 
 const PUSH_TOKEN_KEY = 'pushToken';
 export const PUSH_CHANNEL_ID = 'pys_prepedidos';
 export const PUSH_TIPO_PREPEDIDO_AUTORIZADO = 'PREPEDIDO_AUTORIZADO';
+export const PUSH_TIPO_SELLOS_ENTREGADOS = 'SELLOS_ENTREGADOS';
+export const PUSH_TIPO_SEGUIMIENTO_PEDIDO = 'SEGUIMIENTO_PEDIDO';
+
+/**
+ * Valida que un valor sea una URL HTTP o HTTPS bien formada.
+ */
+export const esUrlHttpValida = (value: unknown): value is string => {
+    if (typeof value !== 'string') return false;
+    const trimmed = value.trim();
+    return /^https?:\/\/\S+$/i.test(trimmed);
+};
+
+/**
+ * Extrae la primera URL http(s):// encontrada dentro de un texto libre.
+ */
+export const extraerUrlDeTexto = (texto?: string | null): string | null => {
+    if (!texto) return null;
+    const match = texto.match(/https?:\/\/\S+/i);
+    return match ? match[0].trim() : null;
+};
+
+/**
+ * Obtiene el link válido de seguimiento priorizando data.link y usando body como respaldo.
+ */
+export const resolverLinkSeguimiento = (
+    data?: Record<string, unknown> | null,
+    body?: string | null
+): string | null => {
+    if (data && esUrlHttpValida(data.link)) {
+        return data.link.trim();
+    }
+    return extraerUrlDeTexto(body);
+};
+
+/**
+ * Abre una URL http(s) externa en el navegador del sistema sin lanzar excepciones no controladas.
+ */
+export const abrirUrlExterna = async (url: string): Promise<void> => {
+    const cleanUrl = url.trim();
+    if (!esUrlHttpValida(cleanUrl)) {
+        console.log('FT::push-URL inválida ignorada:', url);
+        return;
+    }
+    try {
+        console.log('FT::push-Abriendo URL de seguimiento:', cleanUrl);
+        await Linking.openURL(cleanUrl);
+    } catch (error) {
+        console.log('FT::push-Error abriendo URL externa:', cleanUrl, error);
+    }
+};
 
 /**
  * Configura cómo se muestran las notificaciones con la app abierta y crea el canal Android.
